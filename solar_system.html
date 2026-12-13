@@ -1,0 +1,400 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solar System Generator</title>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    background:#000;
+    overflow:hidden;
+    font-family:Arial,sans-serif;
+}
+
+canvas{
+    display:block;
+    width:100vw;
+    height:100vh;
+}
+
+#title{
+    position:fixed;
+    top:25px;
+    width:100%;
+    text-align:center;
+    color:rgba(180,210,255,.65);
+    letter-spacing:6px;
+    font-size:11px;
+    pointer-events:none;
+}
+
+#controls{
+    position:fixed;
+    right:22px;
+    top:20px;
+}
+
+button{
+    padding:10px 17px;
+    color:#c9eaff;
+    background:#071421;
+    border:1px solid #244b70;
+    border-radius:25px;
+    cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="space"></canvas>
+
+<div id="title">THE SOLAR SYSTEM</div>
+
+<div id="controls">
+<button id="restart">RESTART ↻</button>
+</div>
+
+<script>
+const canvas=document.getElementById("space");
+const ctx=canvas.getContext("2d");
+
+let W,H,dpr;
+let stars=[];
+let particles=[];
+let start=0;
+let raf;
+
+const TAU=Math.PI*2;
+
+function resize(){
+    dpr=Math.min(devicePixelRatio||1,1.5);
+
+    canvas.width=innerWidth*dpr;
+    canvas.height=innerHeight*dpr;
+
+    W=innerWidth;
+    H=innerHeight;
+
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+
+    createStars();
+}
+
+function random(a,b){
+    return a+Math.random()*(b-a);
+}
+
+function createStars(){
+    stars=[];
+
+    for(let i=0;i<650;i++){
+        stars.push({
+            x:random(0,W),
+            y:random(0,H),
+            r:random(.3,1.5),
+            a:random(.2,.9),
+            phase:random(0,TAU)
+        });
+    }
+}
+
+function drawStars(t){
+    for(const s of stars){
+        const twinkle=.65+
+            .35*Math.sin(t*1.5+s.phase);
+
+        ctx.fillStyle=
+            `rgba(210,225,255,${s.a*twinkle})`;
+
+        ctx.beginPath();
+        ctx.arc(s.x,s.y,s.r,0,TAU);
+        ctx.fill();
+    }
+}
+
+const planetData=[
+    {name:"Mercury",radius:3,orbit:75,speed:1.1,color:"#aaa59e",delay:1.8},
+    {name:"Venus",radius:5,orbit:105,speed:.8,color:"#d9a66d",delay:2.1},
+    {name:"Earth",radius:6,orbit:140,speed:.65,color:"#348de0",delay:2.5},
+    {name:"Mars",radius:4.5,orbit:175,speed:.52,color:"#d76b48",delay:2.9},
+    {name:"Jupiter",radius:15,orbit:225,speed:.29,color:"#d9a77b",delay:3.4},
+    {name:"Saturn",radius:12,orbit:280,speed:.22,color:"#d9c08e",delay:3.9},
+    {name:"Uranus",radius:8,orbit:330,speed:.16,color:"#80cbd5",delay:4.4},
+    {name:"Neptune",radius:8,orbit:375,speed:.12,color:"#466ed5",delay:4.9}
+];
+
+function center(){
+    return {x:W/2,y:H/2};
+}
+
+function drawSun(x,y,t,progress){
+    if(progress<=0)return;
+
+    const pulse=1+Math.sin(t*2)*.025;
+    const radius=30*pulse;
+
+    ctx.save();
+    ctx.globalAlpha=Math.min(1,progress);
+
+    const glow=ctx.createRadialGradient(
+        x,y,5,x,y,125
+    );
+
+    glow.addColorStop(0,"rgba(255,225,100,.65)");
+    glow.addColorStop(.25,"rgba(255,125,20,.2)");
+    glow.addColorStop(.65,"rgba(255,70,0,.05)");
+    glow.addColorStop(1,"rgba(255,0,0,0)");
+
+    ctx.fillStyle=glow;
+    ctx.fillRect(x-130,y-130,260,260);
+
+    const surface=ctx.createRadialGradient(
+        x-10,y-12,2,x,y,radius
+    );
+
+    surface.addColorStop(0,"#fffbd0");
+    surface.addColorStop(.25,"#ffe879");
+    surface.addColorStop(.6,"#ff9c20");
+    surface.addColorStop(1,"#d83a00");
+
+    ctx.beginPath();
+    ctx.arc(x,y,radius,0,TAU);
+    ctx.fillStyle=surface;
+    ctx.fill();
+
+    ctx.restore();
+}
+
+function atmosphere(x,y,r,color){
+    const glow=ctx.createRadialGradient(
+        x,y,r*.4,x,y,r*2.4
+    );
+
+    glow.addColorStop(0,color);
+    glow.addColorStop(1,"rgba(0,0,0,0)");
+
+    ctx.fillStyle=glow;
+    ctx.beginPath();
+    ctx.arc(x,y,r*2.4,0,TAU);
+    ctx.fill();
+}
+
+function drawPlanet(p,x,y,t,progress){
+    if(progress<=0)return;
+
+    const r=p.radius*progress;
+
+    ctx.save();
+    ctx.globalAlpha=Math.min(1,progress);
+
+    atmosphere(x,y,r,p.color+"55");
+
+    if(p.name==="Saturn"){
+        ctx.save();
+        ctx.translate(x,y);
+        ctx.rotate(-.25);
+
+        ctx.beginPath();
+        ctx.ellipse(0,0,r*2.1,r*.65,0,Math.PI,TAU);
+        ctx.strokeStyle="#c6a77b";
+        ctx.lineWidth=5;
+        ctx.stroke();
+
+        ctx.restore();
+    }
+
+    const g=ctx.createRadialGradient(
+        x-r*.4,y-r*.5,1,x,y,r
+    );
+
+    g.addColorStop(0,"#fff");
+    g.addColorStop(.12,p.color);
+    g.addColorStop(1,"#11151d");
+
+    ctx.fillStyle=g;
+    ctx.beginPath();
+    ctx.arc(x,y,r,0,TAU);
+    ctx.fill();
+
+    if(p.name==="Jupiter"){
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x,y,r,0,TAU);
+        ctx.clip();
+
+        for(let i=-3;i<=3;i++){
+            ctx.fillStyle=i%2===0?
+                "rgba(255,220,180,.35)":
+                "rgba(100,55,35,.35)";
+
+            ctx.fillRect(x-r,y+i*r*.25,r*2,r*.13);
+        }
+
+        ctx.restore();
+    }
+
+    if(p.name==="Earth"){
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x,y,r,0,TAU);
+        ctx.clip();
+
+        ctx.fillStyle="rgba(120,220,255,.5)";
+        ctx.beginPath();
+        ctx.ellipse(x-1,y-1,r*.55,r*.18,.5,0,TAU);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    if(p.name==="Saturn"){
+        ctx.save();
+        ctx.translate(x,y);
+        ctx.rotate(-.25);
+
+        ctx.beginPath();
+        ctx.ellipse(0,0,r*2.1,r*.65,0,0,Math.PI);
+        ctx.strokeStyle="#d6bd8e";
+        ctx.lineWidth=5;
+        ctx.stroke();
+
+        ctx.restore();
+    }
+
+    ctx.restore();
+}
+
+function drawOrbit(x,y,r,alpha){
+    ctx.beginPath();
+    ctx.ellipse(x,y,r,r*.48,0,0,TAU);
+    ctx.strokeStyle=`rgba(130,160,205,${alpha})`;
+    ctx.lineWidth=.7;
+    ctx.stroke();
+}
+
+function drawPlanets(cx,cy,t){
+    for(let i=0;i<planetData.length;i++){
+        const p=planetData[i];
+
+        const progress=Math.max(0,
+            Math.min(1,(t-p.delay)/1.2));
+
+        if(progress<=0)continue;
+
+        drawOrbit(cx,cy,p.orbit,.15);
+
+        const angle=t*p.speed+i*.8;
+
+        const x=cx+Math.cos(angle)*p.orbit;
+        const y=cy+Math.sin(angle)*p.orbit*.48;
+
+        drawPlanet(p,x,y,t,progress);
+    }
+}
+
+function createParticles(){
+    particles=[];
+
+    for(let i=0;i<900;i++){
+        const a=random(0,TAU);
+        const r=random(35,125);
+
+        particles.push({
+            x:W/2+Math.cos(a)*r,
+            y:H/2+Math.sin(a)*r,
+            a,r,
+            size:random(.5,1.8),
+            delay:random(0,1.5)
+        });
+    }
+}
+
+function drawFormation(t){
+    for(const p of particles){
+        const progress=Math.max(0,
+            Math.min(1,(t-p.delay)/1.4));
+
+        if(progress>=1)continue;
+
+        ctx.fillStyle=
+            `rgba(255,180,70,${1-progress})`;
+
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,p.size,0,TAU);
+        ctx.fill();
+    }
+}
+
+function drawLabels(cx,cy,t){
+    if(t<7)return;
+
+    ctx.font="10px Arial";
+    ctx.textAlign="center";
+
+    for(const p of planetData){
+        const angle=t*p.speed+
+            planetData.indexOf(p)*.8;
+
+        const x=cx+Math.cos(angle)*p.orbit;
+        const y=cy+Math.sin(angle)*p.orbit*.48;
+
+        ctx.fillStyle="rgba(180,205,235,.6)";
+        ctx.fillText(p.name,x,y-p.radius-9);
+    }
+}
+
+function animate(timestamp){
+    if(!start)start=timestamp;
+
+    const t=(timestamp-start)/1000;
+
+    ctx.fillStyle="#000";
+    ctx.fillRect(0,0,W,H);
+
+    drawStars(t);
+
+    const c=center();
+
+    drawFormation(t);
+
+    const sunProgress=Math.min(1,t/1.8);
+
+    drawSun(c.x,c.y,t,sunProgress);
+
+    drawPlanets(c.x,c.y,t);
+
+    drawLabels(c.x,c.y,t);
+
+    raf=requestAnimationFrame(animate);
+}
+
+function restart(){
+    cancelAnimationFrame(raf);
+    start=0;
+    createParticles();
+    raf=requestAnimationFrame(animate);
+}
+
+window.addEventListener("resize",()=>{
+    resize();
+    restart();
+});
+
+document.getElementById("restart")
+.addEventListener("click",restart);
+
+resize();
+restart();
+</script>
+
+</body>
+</html>
